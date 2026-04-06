@@ -1,0 +1,115 @@
+# ============================================================
+#   DUALITY AI OFFROAD SEGMENTATION — MASTER CONFIG
+# ============================================================
+
+# ── Data ────────────────────────────────────────────────────
+data:
+  train_images: "data/train/images"
+  train_masks:  "data/train/masks"
+  test_images:  "data/test/images"
+  output_dir:   "predictions"
+  checkpoint_dir: "checkpoints"
+  mask_format: "index"    # 'index' = grayscale class-ID | 'rgb' = colour-coded
+  num_workers: 4
+  pin_memory: true
+
+# Class definitions
+classes:
+  num_classes: 8
+  names: ["background", "trees", "bushes", "grass", "rocks", "logs", "sky", "terrain"]
+  # RGB colors for visualization
+  colors:
+    - [0,   0,   0  ]   # 0 background
+    - [0,   128, 0  ]   # 1 trees
+    - [128, 64,  0  ]   # 2 bushes
+    - [0,   255, 0  ]   # 3 grass
+    - [128, 128, 128]   # 4 rocks
+    - [64,  32,  0  ]   # 5 logs
+    - [0,   0,   255]   # 6 sky
+    - [255, 165, 0  ]   # 7 terrain
+
+# ── Model ────────────────────────────────────────────────────
+model:
+  architecture: "segformer"       # segformer | deeplabv3plus | unet
+  encoder: "nvidia/mit-b5"        # SegFormer backbone
+  # Fallback for deeplabv3plus: "se_resnext101_32x4d"
+  pretrained: true
+  image_size: [512, 512]          # H x W for training
+  inference_size: [640, 640]      # Larger for inference TTA
+
+# ── Training ─────────────────────────────────────────────────
+training:
+  epochs: 100
+  batch_size: 8
+  val_split: 0.15
+  seed: 42
+  mixed_precision: true
+  gradient_clip: 1.0
+  gradient_accumulation_steps: 2
+  # Effective batch = batch_size * gradient_accumulation_steps = 16
+
+# ── Optimizer ────────────────────────────────────────────────
+optimizer:
+  name: "adamw"
+  lr: 6.0e-5
+  weight_decay: 0.01
+  backbone_lr_multiplier: 0.1    # Lower LR for pretrained backbone
+
+# ── Scheduler ────────────────────────────────────────────────
+scheduler:
+  name: "cosine_with_warmup"
+  warmup_epochs: 5
+  min_lr: 1.0e-7
+  eta_min: 1.0e-6
+
+# ── Loss ─────────────────────────────────────────────────────
+loss:
+  ce_weight: 0.4
+  dice_weight: 0.4
+  focal_weight: 0.2
+  focal_gamma: 2.0
+  focal_alpha: 0.25
+  label_smoothing: 0.05
+  # Per-class weights (inverse frequency) — set after EDA
+  class_weights: null   # Will be auto-computed
+
+# ── Augmentation ─────────────────────────────────────────────
+augmentation:
+  # Geometric
+  random_crop_size: [512, 512]
+  horizontal_flip_p: 0.5
+  vertical_flip_p: 0.0
+  random_rotate_limit: 15
+  random_rotate_p: 0.3
+  elastic_p: 0.2
+  grid_distortion_p: 0.1
+  perspective_p: 0.2
+  # Color (desert-specific)
+  brightness_limit: 0.3
+  contrast_limit: 0.3
+  hue_shift_limit: 10     # Simulate lighting changes
+  sat_shift_limit: 20
+  val_shift_limit: 20
+  color_jitter_p: 0.7
+  blur_p: 0.2
+  sharpen_p: 0.2
+  noise_p: 0.15
+  # Advanced
+  cutmix_p: 0.4
+  mixup_p: 0.2
+  coarse_dropout_p: 0.3
+  random_sun_flare_p: 0.05  # Desert sun effect
+  random_shadow_p: 0.1
+  random_fog_p: 0.05
+
+# ── TTA (Test-Time Augmentation) ─────────────────────────────
+tta:
+  enabled: true
+  flips: true
+  scales: [0.75, 1.0, 1.25]
+  rotations: [0]   # Keep 0 for speed
+
+# ── Inference ────────────────────────────────────────────────
+inference:
+  batch_size: 4
+  target_latency_ms: 50
